@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flowchart Image → Python Code | FlowAI</title>
+  <meta name="description" content="Upload a hand-drawn flowchart image and convert it to executable Python source code using OpenCV and AI analysis." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="navbar">
+  <div class="nav-inner">
+    <a class="nav-brand" href="/">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="26" height="26" rx="6" fill="#6C63FF" fill-opacity="0.15" stroke="#6C63FF" stroke-width="1.5"/>
+        <path d="M14 7v4M14 17v4M7 14h4M17 14h4" stroke="#6C63FF" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="14" cy="14" r="3" fill="#6C63FF"/>
+      </svg>
+      <span>FlowAI</span>
+    </a>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Home</a>
+      <a href="/flowchart-to-code" class="nav-link active">Image → Code</a>
+      <a href="/code-to-flowchart" class="nav-link">Code → Flowchart</a>
+    </div>
+    <div class="nav-badge"><span class="badge-dot"></span>NHCE · CSE</div>
+  </div>
+</nav>
+
+<!-- PAGE HEADER -->
+<div class="page-header">
+  <div class="container">
+    <div class="page-header__inner">
+      <div class="page-header__icon page-header__icon--blue" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <rect x="2" y="2" width="24" height="24" rx="6" stroke="#60A5FA" stroke-width="1.5" stroke-dasharray="4 2"/>
+          <path d="M14 7v14M7 14h14" stroke="#60A5FA" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="page-header__title">Flowchart Image → Python Code</h1>
+        <p class="page-header__sub">Upload a flowchart image. OpenCV detects symbols and connectors. Python code is generated automatically.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- WORKSPACE -->
+<main class="workspace container" id="workspace-img2code">
+
+  <div class="workspace-grid">
+
+    <!-- ═══ INPUT PANEL ═══ -->
+    <section class="panel panel--input" aria-label="Image Upload">
+      <div class="panel-header">
+        <h2 class="panel-title">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="16" height="16" rx="4" stroke="#60A5FA" stroke-width="1.5"/>
+            <path d="M6 9l2 2 4-4" stroke="#60A5FA" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Upload Flowchart
+        </h2>
+      </div>
+      <div class="panel-body">
+
+        <!-- Drop Zone -->
+        <div class="dropzone" id="dropzone" role="button" tabindex="0"
+             aria-label="Drag and drop a flowchart image here, or click to browse">
+          <div class="dropzone__content" id="dropzone-content">
+            <svg class="dropzone__icon" width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="48" height="48" rx="12" stroke="#334155" stroke-width="1.5" stroke-dasharray="6 3"/>
+              <path d="M26 34V20M19 27l7-7 7 7" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M18 36h16" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <p class="dropzone__title">Drag &amp; drop your flowchart image</p>
+            <p class="dropzone__sub">PNG, JPG, JPEG &nbsp;·&nbsp; Max 16 MB</p>
+            <label class="btn btn--outline btn--sm" for="fileInput" id="browse-btn">
+              Browse File
+              <input type="file" id="fileInput" name="image" accept=".png,.jpg,.jpeg" hidden />
+            </label>
+          </div>
+          <!-- Preview -->
+          <div class="dropzone__preview hidden" id="preview-container">
+            <img id="preview-img" alt="Uploaded flowchart preview" />
+            <div class="preview-overlay">
+              <span class="preview-name" id="preview-name"></span>
+              <button class="btn btn--ghost btn--xs" id="clear-image-btn" type="button" aria-label="Remove image">✕ Remove</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Validation error -->
+        <div class="alert alert--error hidden" id="upload-error" role="alert"></div>
+
+        <!-- Submit -->
+        <div class="action-row">
+          <button class="btn btn--primary btn--full" id="analyze-btn" type="button" disabled>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="7" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M6 9l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Analyze Flowchart
+          </button>
+        </div>
+
+        <!-- Notes -->
+        <div class="tips-box">
+          <h4 class="tips-box__title">📋 Tips for best results</h4>
+          <ul class="tips-box__list">
+            <li>Use dark strokes on a white background</li>
+            <li>Keep shapes clearly separated</li>
+            <li>Arrows should start and end at symbol borders</li>
+            <li>Label diamonds (decisions) with a condition like "x &gt; 0?"</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ PROCESSING + RESULTS PANEL ═══ -->
+    <section class="panel panel--result" aria-label="Processing and Results">
+      <div class="panel-header">
+        <h2 class="panel-title">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <path d="M3 4h12M3 8h8M3 12h10" stroke="#A78BFA" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          Generated Python Code
+        </h2>
+        <div class="panel-actions hidden" id="code-actions">
+          <button class="btn btn--ghost btn--xs" id="copy-code-btn" type="button">Copy</button>
+          <button class="btn btn--ghost btn--xs" id="download-code-btn" type="button">Download .py</button>
+          <button class="btn btn--ghost btn--xs" id="clear-code-btn" type="button">Clear</button>
+          <button class="btn btn--ghost btn--xs" id="regen-btn" type="button">Regenerate</button>
+        </div>
+      </div>
+      <div class="panel-body">
+
+        <!-- Stage progress -->
+        <div class="stage-tracker hidden" id="stage-tracker" aria-live="polite">
+          <div class="stage-tracker__title">Processing pipeline</div>
+          <div class="stage-tracker__list" id="stage-list"></div>
+        </div>
+
+        <!-- Warnings -->
+        <div class="alert alert--warning hidden" id="code-warnings" role="status"></div>
+
+        <!-- Error -->
+        <div class="alert alert--error hidden" id="code-error" role="alert"></div>
+
+        <!-- Empty state -->
+        <div class="empty-state" id="code-empty-state">
+          <svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="48" height="48" rx="12" stroke="#1E293B" stroke-width="2"/>
+            <path d="M18 20h20M18 27h14M18 34h16" stroke="#334155" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <p>Upload a flowchart image and click <strong>Analyze Flowchart</strong> to see the generated Python code here.</p>
+        </div>
+
+        <!-- Code block -->
+        <div class="code-container hidden" id="code-container">
+          <div class="code-block">
+            <div class="code-block__header">
+              <span class="code-lang-tag">Python</span>
+              <span class="code-syntax-status" id="syntax-status"></span>
+            </div>
+            <pre class="code-pre" id="code-output" tabindex="0" aria-label="Generated Python code"></pre>
+          </div>
+        </div>
+
+        <!-- Recognized flowchart SVG -->
+        <div class="svg-preview hidden" id="recognized-svg-container">
+          <div class="svg-preview__header">Recognized Structure</div>
+          <div class="svg-preview__body" id="recognized-svg"></div>
+        </div>
+
+      </div>
+    </section>
+
+  </div><!-- /workspace-grid -->
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <p>AI-Powered Bidirectional Flowchart &amp; Code Generator — Dept. of CSE, New Horizon College of Engineering</p>
+  </div>
+</footer>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script src="{{ url_for('static', filename='js/image_to_code.js') }}"></script>
+</body>
+</html>

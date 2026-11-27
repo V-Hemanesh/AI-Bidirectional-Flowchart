@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Python Code → Flowchart | FlowAI</title>
+  <meta name="description" content="Convert Python source code to an interactive flowchart using Python AST and Graphviz." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="navbar">
+  <div class="nav-inner">
+    <a class="nav-brand" href="/">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="26" height="26" rx="6" fill="#6C63FF" fill-opacity="0.15" stroke="#6C63FF" stroke-width="1.5"/>
+        <path d="M14 7v4M14 17v4M7 14h4M17 14h4" stroke="#6C63FF" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="14" cy="14" r="3" fill="#6C63FF"/>
+      </svg>
+      <span>FlowAI</span>
+    </a>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Home</a>
+      <a href="/flowchart-to-code" class="nav-link">Image → Code</a>
+      <a href="/code-to-flowchart" class="nav-link active">Code → Flowchart</a>
+    </div>
+    <div class="nav-badge"><span class="badge-dot"></span>NHCE · CSE</div>
+  </div>
+</nav>
+
+<!-- PAGE HEADER -->
+<div class="page-header">
+  <div class="container">
+    <div class="page-header__inner">
+      <div class="page-header__icon page-header__icon--violet" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <path d="M4 7h20M4 13h14M4 19h18M4 25h10" stroke="#A78BFA" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="page-header__title">Python Code → Flowchart</h1>
+        <p class="page-header__sub">Paste Python code. The AST parser reads control flow and renders an accurate Graphviz diagram.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- WORKSPACE -->
+<main class="workspace container" id="workspace-code2flow">
+  <div class="workspace-grid workspace-grid--code">
+
+    <!-- ═══ INPUT PANEL ═══ -->
+    <section class="panel panel--input" aria-label="Python Code Input">
+      <div class="panel-header">
+        <h2 class="panel-title">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <path d="M3 4h12M3 8h8M3 12h10" stroke="#A78BFA" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          Python Code Editor
+        </h2>
+        <div class="panel-actions">
+          <button class="btn btn--ghost btn--xs" id="sample-btn" type="button">Load Sample</button>
+          <button class="btn btn--ghost btn--xs" id="clear-editor-btn" type="button">Clear</button>
+        </div>
+      </div>
+      <div class="panel-body panel-body--editor">
+
+        <!-- Code editor -->
+        <div class="editor-wrapper" role="textbox" aria-label="Python code editor">
+          <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
+          <textarea
+            id="code-editor"
+            class="code-editor"
+            placeholder="# Paste your Python code here..."
+            spellcheck="false"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            aria-label="Python code input"
+            rows="20"
+          ># Sample Python Program
+x = int(input("Enter a number: "))
+if x > 0:
+    print("Positive number")
+else:
+    print("Non-positive number")</textarea>
+        </div>
+
+        <!-- Syntax error indicator -->
+        <div class="alert alert--error hidden" id="syntax-error-box" role="alert"></div>
+
+        <!-- Submit -->
+        <div class="action-row">
+          <button class="btn btn--primary btn--full" id="generate-btn" type="button">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M9 1l2.5 5.5L17 9l-5.5 2.5L9 17l-2.5-5.5L1 9l5.5-2.5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            Generate Flowchart
+          </button>
+        </div>
+
+        <!-- Sample programs list -->
+        <div class="sample-dropdown hidden" id="sample-dropdown">
+          <div class="sample-dropdown__header">Select a sample program</div>
+          <button class="sample-item" data-sample="simple_io">Simple Input/Output</button>
+          <button class="sample-item" data-sample="if_else">If / Else Condition</button>
+          <button class="sample-item" data-sample="nested_if">Nested If</button>
+          <button class="sample-item" data-sample="while_loop">While Loop</button>
+          <button class="sample-item" data-sample="for_loop">For Loop</button>
+          <button class="sample-item" data-sample="nested_loops">Nested Loops</button>
+          <button class="sample-item" data-sample="function">Function Definition</button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ═══ RESULTS PANEL ═══ -->
+    <section class="panel panel--result" aria-label="Flowchart Output">
+      <div class="panel-header">
+        <h2 class="panel-title">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <ellipse cx="9" cy="9" rx="7" ry="4" stroke="#6C63FF" stroke-width="1.5"/>
+            <path d="M2 9h14" stroke="#6C63FF" stroke-width="1.5" stroke-dasharray="2 2"/>
+          </svg>
+          Flowchart Diagram
+        </h2>
+        <div class="panel-actions hidden" id="chart-actions">
+          <button class="btn btn--ghost btn--xs" id="zoom-in-btn"   type="button" aria-label="Zoom in">＋</button>
+          <button class="btn btn--ghost btn--xs" id="zoom-out-btn"  type="button" aria-label="Zoom out">－</button>
+          <button class="btn btn--ghost btn--xs" id="fit-btn"       type="button" aria-label="Fit to screen">⊡</button>
+          <button class="btn btn--ghost btn--xs" id="clear-chart-btn" type="button">Clear</button>
+          <button class="btn btn--ghost btn--xs" id="regen-chart-btn" type="button">Regenerate</button>
+          <button class="btn btn--ghost btn--xs" id="dl-svg-btn"    type="button">↓ SVG</button>
+          <button class="btn btn--ghost btn--xs" id="dl-png-btn"    type="button">↓ PNG</button>
+        </div>
+      </div>
+      <div class="panel-body">
+
+        <!-- Stage tracker -->
+        <div class="stage-tracker hidden" id="chart-stage-tracker" aria-live="polite">
+          <div class="stage-tracker__title">Processing pipeline</div>
+          <div class="stage-tracker__list" id="chart-stage-list"></div>
+        </div>
+
+        <!-- Warnings -->
+        <div class="alert alert--warning hidden" id="chart-warnings" role="status"></div>
+
+        <!-- Error -->
+        <div class="alert alert--error hidden" id="chart-error" role="alert"></div>
+
+        <!-- Stats bar -->
+        <div class="stats-bar hidden" id="chart-stats">
+          <span id="stat-nodes"></span>
+          <span id="stat-edges"></span>
+        </div>
+
+        <!-- Empty state -->
+        <div class="empty-state" id="chart-empty-state">
+          <svg width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
+            <ellipse cx="28" cy="10" rx="10" ry="5" stroke="#1E293B" stroke-width="2"/>
+            <rect x="14" y="21" width="28" height="12" rx="4" stroke="#1E293B" stroke-width="2"/>
+            <path d="M20 44l8-5 8 5" stroke="#1E293B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M28 15v6M28 33v6" stroke="#334155" stroke-width="1.5" stroke-dasharray="2 2"/>
+          </svg>
+          <p>Enter Python code and click <strong>Generate Flowchart</strong> to see the diagram here.</p>
+        </div>
+
+        <!-- Flowchart SVG container -->
+        <div class="flowchart-viewport hidden" id="flowchart-viewport"
+             aria-label="Interactive flowchart diagram" role="img">
+          <div class="flowchart-inner" id="flowchart-inner"></div>
+        </div>
+
+        <!-- Node info tooltip -->
+        <div class="node-tooltip hidden" id="node-tooltip" role="tooltip"></div>
+
+      </div>
+    </section>
+
+  </div><!-- /workspace-grid -->
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <p>AI-Powered Bidirectional Flowchart &amp; Code Generator — Dept. of CSE, New Horizon College of Engineering</p>
+  </div>
+</footer>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script src="{{ url_for('static', filename='js/code_to_flowchart.js') }}"></script>
+</body>
+</html>
