@@ -1,149 +1,76 @@
 /**
  * image_to_code.js  –  Module A: Flowchart Image → Python Code
- *
- * Handles:
- *   • Drag-and-drop / file browse upload
- *   • Image preview
- *   • POST to /api/flowchart-to-code
- *   • Stage progress display (real backend stages)
- *   • Generated code display with syntax highlighting
- *   • Copy / Download / Clear / Regenerate actions
  */
 
 'use strict';
 
-const { show, hide, el, renderStages, highlightPython } = window.FlowAI;
-
-// ── DOM References ─────────────────────────────────────────────
-const dropzone          = el('dropzone');
-const dropzoneContent   = el('dropzone-content');
-const previewContainer  = el('preview-container');
-const previewImg        = el('preview-img');
-const previewName       = el('preview-name');
-const fileInput         = el('fileInput');
-const analyzeBtn        = el('analyze-btn');
-const clearImageBtn     = el('clear-image-btn');
-const uploadError       = el('upload-error');
-
-const stageTracker      = el('stage-tracker');
-const stageList         = el('stage-list');
-
-const codeActions       = el('code-actions');
-const codeContainer     = el('code-container');
-const codeOutput        = el('code-output');
-const codeEmptyState    = el('code-empty-state');
-const codeWarnings      = el('code-warnings');
-const codeError         = el('code-error');
-const syntaxStatus      = el('syntax-status');
-
-const copyCodeBtn       = el('copy-code-btn');
-const downloadCodeBtn   = el('download-code-btn');
-const clearCodeBtn      = el('clear-code-btn');
-const regenBtn          = el('regen-btn');
-
-const recognizedSvgContainer = el('recognized-svg-container');
-const recognizedSvg     = el('recognized-svg');
-
-// ── State ──────────────────────────────────────────────────────
 let selectedFile = null;
 let generatedCode = '';
 
-// ── Drag & Drop ────────────────────────────────────────────────
-dropzone.addEventListener('dragover', e => {
-  e.preventDefault();
-  dropzone.classList.add('dropzone--drag-over');
-});
-dropzone.addEventListener('dragleave', () => {
-  dropzone.classList.remove('dropzone--drag-over');
-});
-dropzone.addEventListener('drop', e => {
-  e.preventDefault();
-  dropzone.classList.remove('dropzone--drag-over');
-  const file = e.dataTransfer.files[0];
-  if (file) handleFileSelected(file);
-});
-dropzone.addEventListener('click', e => {
-  // Don't trigger when clicking the remove button
-  if (e.target.closest('#clear-image-btn')) return;
-  if (!selectedFile) fileInput.click();
-});
-dropzone.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && !selectedFile) fileInput.click();
-});
-
-fileInput.addEventListener('change', () => {
-  if (fileInput.files[0]) handleFileSelected(fileInput.files[0]);
-});
-
-clearImageBtn.addEventListener('click', e => {
-  e.stopPropagation();
-  resetUpload();
-});
-
-// ── File Handling ──────────────────────────────────────────────
-function handleFileSelected(file) {
-  hideError(uploadError);
-  const allowed = ['image/png', 'image/jpeg', 'image/jpg'];
-  if (!allowed.includes(file.type)) {
-    showError(uploadError, `Unsupported file type "${file.name}". Please upload a PNG, JPG, or JPEG image.`);
-    return;
-  }
-  const maxBytes = 16 * 1024 * 1024;
-  if (file.size > maxBytes) {
-    showError(uploadError, `File "${file.name}" is too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Maximum allowed size is 16 MB.`);
-    return;
-  }
-
-  selectedFile = file;
-  const reader = new FileReader();
-  reader.onload = ev => {
-    previewImg.src = ev.target.result;
-    previewName.textContent = file.name;
-    hide(dropzoneContent);
-    show(previewContainer);
-    analyzeBtn.disabled = false;
-    dropzone.style.padding = '12px';
-  };
-  reader.readAsDataURL(file);
+// Helper DOM functions
+function getEl(id) {
+  return document.getElementById(id);
 }
 
-function resetUpload() {
-  selectedFile = null;
-  fileInput.value = '';
-  previewImg.src = '';
-  previewName.textContent = '';
-  show(dropzoneContent);
-  hide(previewContainer);
-  analyzeBtn.disabled = true;
-  dropzone.style.padding = '';
-  hideError(uploadError);
+function showEl(el) {
+  if (el) el.classList.remove('hidden');
 }
 
-// ── Analyze ────────────────────────────────────────────────────
-analyzeBtn.addEventListener('click', runAnalysis);
+function hideEl(el) {
+  if (el) el.classList.add('hidden');
+}
 
+// Global execution function (accessible via window.FlowAI.runAnalysis)
 async function runAnalysis() {
-  if (!selectedFile) return;
+  const analyzeBtn = getEl('analyze-btn');
+  const fileInput = getEl('fileInput');
 
-  // Reset result area
-  hide(codeContainer);
-  hide(codeActions);
-  hide(codeWarnings);
-  hide(codeError);
-  hide(recognizedSvgContainer);
-  show(codeEmptyState);
-  codeEmptyState.querySelector('p').textContent = 'Processing…';
+  const fileToUpload = selectedFile || (fileInput && fileInput.files && fileInput.files[0]);
 
-  show(stageTracker);
-  stageList.innerHTML = '';
+  if (!fileToUpload) {
+    const uploadError = getEl('upload-error');
+    if (uploadError) {
+      uploadError.textContent = 'Please select a flowchart image file first.';
+      showEl(uploadError);
+    }
+    return;
+  }
 
-  // Set button to loading state
-  analyzeBtn.disabled = true;
-  analyzeBtn.classList.add('btn--loading');
-  analyzeBtn.textContent = 'Analyzing…';
+  const codeContainer = getEl('code-container');
+  const codeActions = getEl('code-actions');
+  const codeWarnings = getEl('code-warnings');
+  const codeError = getEl('code-error');
+  const recognizedSvgContainer = getEl('recognized-svg-container');
+  const codeEmptyState = getEl('code-empty-state');
+  const stageTracker = getEl('stage-tracker');
+  const stageList = getEl('stage-list');
+  const codeOutput = getEl('code-output');
+  const syntaxStatus = getEl('syntax-status');
+  const aiCard = getEl('ai-insights-card');
+
+  hideEl(codeContainer);
+  hideEl(codeActions);
+  hideEl(codeWarnings);
+  hideEl(codeError);
+  hideEl(recognizedSvgContainer);
+  hideEl(aiCard);
+  showEl(codeEmptyState);
+
+  if (codeEmptyState && codeEmptyState.querySelector('p')) {
+    codeEmptyState.querySelector('p').textContent = 'Processing flowchart image…';
+  }
+
+  showEl(stageTracker);
+  if (stageList) stageList.innerHTML = '';
+
+  if (analyzeBtn) {
+    analyzeBtn.disabled = true;
+    analyzeBtn.classList.add('btn--loading');
+    analyzeBtn.textContent = 'Analyzing…';
+  }
 
   const formData = new FormData();
-  formData.append('image', selectedFile);
+  formData.append('image', fileToUpload);
 
   try {
     const res = await fetch('/api/flowchart-to-code', {
@@ -153,121 +80,258 @@ async function runAnalysis() {
 
     const data = await res.json();
 
-    // Show stages from server
-    if (data.stages && data.stages.length) {
-      renderStages(stageList, data.stages);
+    if (data.stages && data.stages.length && window.FlowAI && window.FlowAI.renderStages) {
+      window.FlowAI.renderStages(stageList, data.stages);
     }
 
     if (!data.success) {
-      hide(codeEmptyState);
-      showError(codeError, data.error || 'An unknown error occurred.');
+      hideEl(codeEmptyState);
+      if (codeError) {
+        codeError.textContent = data.error || 'An unknown error occurred.';
+        showEl(codeError);
+      }
       return;
     }
 
-    // Success
     generatedCode = data.code || '';
 
-    // Warnings
-    if (data.warnings && data.warnings.length) {
-      showWarning(codeWarnings, data.warnings);
+    if (data.warnings && data.warnings.length && codeWarnings) {
+      codeWarnings.innerHTML = data.warnings.map(w => `<div>⚠ ${w}</div>`).join('');
+      showEl(codeWarnings);
     }
 
-    // Syntax validity badge
-    if (data.syntax_valid === false) {
-      syntaxStatus.textContent = '⚠ Syntax issues detected';
-      syntaxStatus.className = 'code-syntax-status code-syntax-status--invalid';
-    } else {
-      syntaxStatus.textContent = '✓ Valid Python';
-      syntaxStatus.className = 'code-syntax-status code-syntax-status--valid';
+    if (syntaxStatus) {
+      if (data.syntax_valid === false) {
+        syntaxStatus.textContent = '⚠ Syntax issues detected';
+        syntaxStatus.className = 'code-syntax-status code-syntax-status--invalid';
+      } else {
+        syntaxStatus.textContent = '✓ Valid Python';
+        syntaxStatus.className = 'code-syntax-status code-syntax-status--valid';
+      }
     }
 
-    // Render code with syntax highlighting
-    codeOutput.innerHTML = highlightPython(generatedCode);
+    if (codeOutput && window.FlowAI && window.FlowAI.highlightPython) {
+      codeOutput.innerHTML = window.FlowAI.highlightPython(generatedCode);
+    } else if (codeOutput) {
+      codeOutput.textContent = generatedCode;
+    }
 
-    hide(codeEmptyState);
-    show(codeContainer);
-    show(codeActions);
+    hideEl(codeEmptyState);
+    showEl(codeContainer);
+    showEl(codeActions);
 
-    // Show recognized SVG if provided
-    if (data.svg) {
+    if (data.ai_insights && aiCard) {
+      const timeComp = getEl('ai-time-comp');
+      const spaceComp = getEl('ai-space-comp');
+      const summary = getEl('ai-summary');
+      const list = getEl('ai-insights-list');
+
+      if (timeComp) timeComp.textContent = `Time: ${data.ai_insights.time_complexity || 'O(1)'}`;
+      if (spaceComp) spaceComp.textContent = `Space: ${data.ai_insights.space_complexity || 'O(1)'}`;
+      if (summary) summary.textContent = data.ai_insights.summary || '';
+      if (list && window.FlowAI && window.FlowAI.escapeHtml) {
+        list.innerHTML = (data.ai_insights.insights || []).map(i => `<li>${window.FlowAI.escapeHtml(i)}</li>`).join('');
+      }
+      showEl(aiCard);
+    }
+
+    const recognizedSvg = getEl('recognized-svg');
+    if (data.svg && recognizedSvg) {
       recognizedSvg.innerHTML = data.svg;
-      show(recognizedSvgContainer);
+      showEl(recognizedSvgContainer);
     }
 
   } catch (err) {
-    hide(codeEmptyState);
-    showError(codeError, `Network error: ${err.message}. Please check if the server is running.`);
+    hideEl(codeEmptyState);
+    if (codeError) {
+      codeError.textContent = `Network error: ${err.message}. Please check if the server is running.`;
+      showEl(codeError);
+    }
   } finally {
-    analyzeBtn.disabled = false;
-    analyzeBtn.classList.remove('btn--loading');
-    analyzeBtn.innerHTML = `
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <circle cx="9" cy="9" r="7" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M6 9l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      Analyze Flowchart`;
+    if (analyzeBtn) {
+      analyzeBtn.disabled = false;
+      analyzeBtn.classList.remove('btn--loading');
+      analyzeBtn.innerHTML = `
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="7" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M6 9l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Analyze Flowchart`;
+    }
   }
 }
 
-// ── Code Action Buttons ────────────────────────────────────────
-copyCodeBtn.addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(generatedCode);
-    const original = copyCodeBtn.textContent;
-    copyCodeBtn.textContent = '✓ Copied!';
-    setTimeout(() => { copyCodeBtn.textContent = original; }, 1500);
-  } catch {
-    // Fallback
-    const ta = document.createElement('textarea');
-    ta.value = generatedCode;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
+// Bind window.FlowAI global object
+if (!window.FlowAI) window.FlowAI = {};
+window.FlowAI.runAnalysis = runAnalysis;
+
+// File handling functions
+function handleFileSelected(file) {
+  const uploadError = getEl('upload-error');
+  if (uploadError) hideEl(uploadError);
+
+  const isImage = (file.type && file.type.startsWith('image/')) ||
+                  /\.(png|jpg|jpeg|webp)$/i.test(file.name);
+
+  if (!isImage) {
+    if (uploadError) {
+      uploadError.textContent = `Unsupported file type "${file.name}". Please upload a PNG, JPG, or JPEG image.`;
+      showEl(uploadError);
+    }
+    return;
+  }
+
+  const maxBytes = 16 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    if (uploadError) {
+      uploadError.textContent = `File "${file.name}" is too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Maximum allowed size is 16 MB.`;
+      showEl(uploadError);
+    }
+    return;
+  }
+
+  selectedFile = file;
+
+  const previewImg = getEl('preview-img');
+  const previewName = getEl('preview-name');
+  const dropzoneContent = getEl('dropzone-content');
+  const previewContainer = getEl('preview-container');
+  const analyzeBtn = getEl('analyze-btn');
+
+  const reader = new FileReader();
+  reader.onload = ev => {
+    if (previewImg) previewImg.src = ev.target.result;
+    if (previewName) previewName.textContent = file.name;
+    hideEl(dropzoneContent);
+    showEl(previewContainer);
+    if (analyzeBtn) analyzeBtn.disabled = false;
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetUpload() {
+  selectedFile = null;
+  const fileInput = getEl('fileInput');
+  const previewImg = getEl('preview-img');
+  const previewName = getEl('preview-name');
+  const dropzoneContent = getEl('dropzone-content');
+  const previewContainer = getEl('preview-container');
+  const analyzeBtn = getEl('analyze-btn');
+  const uploadError = getEl('upload-error');
+
+  if (fileInput) fileInput.value = '';
+  if (previewImg) previewImg.src = '';
+  if (previewName) previewName.textContent = '';
+  showEl(dropzoneContent);
+  hideEl(previewContainer);
+  if (analyzeBtn) analyzeBtn.disabled = true;
+  if (uploadError) hideEl(uploadError);
+}
+
+// DOMContentLoaded safe event binding
+document.addEventListener('DOMContentLoaded', () => {
+  const dropzone = getEl('dropzone');
+  const fileInput = getEl('fileInput');
+  const clearImageBtn = getEl('clear-image-btn');
+  const analyzeBtn = getEl('analyze-btn');
+  const copyCodeBtn = getEl('copy-code-btn');
+  const downloadCodeBtn = getEl('download-code-btn');
+  const clearCodeBtn = getEl('clear-code-btn');
+  const regenBtn = getEl('regen-btn');
+
+  if (dropzone) {
+    dropzone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropzone.classList.add('dropzone--drag-over');
+    });
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('dropzone--drag-over');
+    });
+    dropzone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropzone.classList.remove('dropzone--drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleFileSelected(file);
+    });
+    dropzone.addEventListener('click', e => {
+      if (e.target.closest('#clear-image-btn')) return;
+      if (e.target.closest('#browse-btn') || e.target.id === 'fileInput') return;
+      if (!selectedFile && fileInput) fileInput.click();
+    });
+  }
+
+  if (fileInput) {
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files[0]) {
+        handleFileSelected(fileInput.files[0]);
+      }
+    });
+  }
+
+  if (clearImageBtn) {
+    clearImageBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      resetUpload();
+    });
+  }
+
+  if (analyzeBtn) {
+    analyzeBtn.addEventListener('click', runAnalysis);
+  }
+
+  if (copyCodeBtn) {
+    copyCodeBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(generatedCode);
+        const original = copyCodeBtn.textContent;
+        copyCodeBtn.textContent = '✓ Copied!';
+        setTimeout(() => { copyCodeBtn.textContent = original; }, 1500);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = generatedCode;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+    });
+  }
+
+  if (downloadCodeBtn) {
+    downloadCodeBtn.addEventListener('click', () => {
+      if (!generatedCode) return;
+      const blob = new Blob([generatedCode], { type: 'text/x-python' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'flowchart_generated.py';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  if (clearCodeBtn) {
+    clearCodeBtn.addEventListener('click', () => {
+      hideEl(getEl('code-container'));
+      hideEl(getEl('code-actions'));
+      hideEl(getEl('code-warnings'));
+      hideEl(getEl('code-error'));
+      hideEl(getEl('stage-tracker'));
+      hideEl(getEl('recognized-svg-container'));
+      hideEl(getEl('ai-insights-card'));
+      const codeEmptyState = getEl('code-empty-state');
+      showEl(codeEmptyState);
+      if (codeEmptyState && codeEmptyState.querySelector('p')) {
+        codeEmptyState.querySelector('p').textContent =
+          'Upload a flowchart image and click Analyze Flowchart to see the generated Python code here.';
+      }
+      generatedCode = '';
+    });
+  }
+
+  if (regenBtn) {
+    regenBtn.addEventListener('click', () => {
+      if (selectedFile || (fileInput && fileInput.files[0])) runAnalysis();
+    });
   }
 });
-
-downloadCodeBtn.addEventListener('click', () => {
-  if (!generatedCode) return;
-  const blob = new Blob([generatedCode], { type: 'text/x-python' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href     = url;
-  a.download = 'flowchart_generated.py';
-  a.click();
-  URL.revokeObjectURL(url);
-});
-
-clearCodeBtn.addEventListener('click', () => {
-  hide(codeContainer);
-  hide(codeActions);
-  hide(codeWarnings);
-  hide(codeError);
-  hide(stageTracker);
-  hide(recognizedSvgContainer);
-  show(codeEmptyState);
-  codeEmptyState.querySelector('p').textContent =
-    'Upload a flowchart image and click Analyze Flowchart to see the generated Python code here.';
-  generatedCode = '';
-  syntaxStatus.textContent = '';
-});
-
-regenBtn.addEventListener('click', () => {
-  if (selectedFile) runAnalysis();
-});
-
-// ── Helpers ────────────────────────────────────────────────────
-function showError(el, msg) {
-  el.textContent = msg;
-  show(el);
-}
-function hideError(el) {
-  el.textContent = '';
-  hide(el);
-}
-function showWarning(el, msgs) {
-  el.innerHTML = Array.isArray(msgs)
-    ? msgs.map(m => `<div>⚠ ${m}</div>`).join('')
-    : `<div>⚠ ${msgs}</div>`;
-  show(el);
-}

@@ -1,14 +1,8 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
-uploads/*.png
-uploads/*.jpg
-uploads/*.jpeg
-generated/*.png
-generated/*.svg
-*.log
 .env
+uploads/*
+generated/*
 .DS_Store
-Thumbs.db

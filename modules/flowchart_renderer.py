@@ -320,8 +320,8 @@ def _render_fallback_svg(graph: Dict[str, Any]) -> str:
     ]
 
     for edge in edges:
-        f_id = edge.get('from')
-        t_id = edge.get('to')
+        f_id = edge.get('from') or edge.get('from_id')
+        t_id = edge.get('to') or edge.get('to_id')
         lbl = edge.get('label', '')
         if f_id in node_coords and t_id in node_coords:
             x1, y1 = node_coords[f_id]

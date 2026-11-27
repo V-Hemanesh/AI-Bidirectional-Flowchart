@@ -7,7 +7,7 @@
   <meta name="description" content="Convert Python source code to an interactive flowchart using Python AST and Graphviz." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=102" />
 </head>
 <body>
 
@@ -94,7 +94,7 @@ else:
 
         <!-- Submit -->
         <div class="action-row">
-          <button class="btn btn--primary btn--full" id="generate-btn" type="button">
+          <button class="btn btn--primary btn--full" id="generate-btn" type="button" onclick="if(window.FlowAI && window.FlowAI.runGenerate) window.FlowAI.runGenerate();">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
               <path d="M9 1l2.5 5.5L17 9l-5.5 2.5L9 17l-2.5-5.5L1 9l5.5-2.5z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
             </svg>
@@ -174,6 +174,22 @@ else:
           <div class="flowchart-inner" id="flowchart-inner"></div>
         </div>
 
+        <!-- AI Insights Card -->
+        <div class="ai-card hidden" id="ai-insights-card">
+          <div class="ai-card__header">
+            <span class="ai-card__icon">🤖</span>
+            <span class="ai-card__title">AI Logic & Complexity Analysis</span>
+          </div>
+          <div class="ai-card__body">
+            <div class="ai-stats-row">
+              <span class="ai-badge" id="ai-time-comp">Time: O(1)</span>
+              <span class="ai-badge" id="ai-space-comp">Space: O(1)</span>
+            </div>
+            <p class="ai-summary" id="ai-summary"></p>
+            <ul class="ai-list" id="ai-insights-list"></ul>
+          </div>
+        </div>
+
         <!-- Node info tooltip -->
         <div class="node-tooltip hidden" id="node-tooltip" role="tooltip"></div>
 
@@ -189,7 +205,7 @@ else:
   </div>
 </footer>
 
-<script src="{{ url_for('static', filename='js/main.js') }}"></script>
-<script src="{{ url_for('static', filename='js/code_to_flowchart.js') }}"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}?v=102"></script>
+<script src="{{ url_for('static', filename='js/code_to_flowchart.js') }}?v=102"></script>
 </body>
 </html>

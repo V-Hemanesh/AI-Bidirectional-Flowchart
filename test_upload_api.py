@@ -1,11 +1,11 @@
 import io
 import json
 import urllib.request
+from urllib.error import HTTPError
 from PIL import Image, ImageDraw
 
 img = Image.new('RGB', (400, 400), color='white')
 draw = ImageDraw.Draw(img)
-
 draw.ellipse([100, 30, 300, 90], outline='black', width=3)
 draw.rectangle([100, 150, 300, 230], outline='black', width=3)
 draw.line([200, 90, 200, 150], fill='black', width=3)
@@ -29,9 +29,10 @@ req = urllib.request.Request(
     headers={'Content-Type': f'multipart/form-data; boundary={boundary}'}
 )
 
-res = urllib.request.urlopen(req)
-print('Status:', res.getcode())
-
-data = json.loads(res.read().decode('utf-8'))
-print('Success:', data.get('success'))
-print('Generated Code:\n', data.get('code'))
+try:
+    res = urllib.request.urlopen(req)
+    print('Status:', res.getcode())
+    print(json.loads(res.read().decode('utf-8')))
+except HTTPError as e:
+    print('HTTP Error Code:', e.code)
+    print('Error Body:', e.read().decode('utf-8'))

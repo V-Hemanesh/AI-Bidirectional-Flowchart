@@ -76,7 +76,10 @@ def detect_connectors(
         return _proximity_fallback(symbols)
 
     for line in hough_lines:
-        x1, y1, x2, y2 = line[0]
+        pts = np.asarray(line).ravel()
+        if len(pts) < 4:
+            continue
+        x1, y1, x2, y2 = map(int, pts[:4])
         p1, p2 = (x1, y1), (x2, y2)
 
         src_id, dst_id = _assign_endpoints(p1, p2, symbols)

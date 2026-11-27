@@ -59,42 +59,51 @@ function escapeHtml(str) {
 
 /**
  * Apply basic Python syntax highlighting to a plain-text code string.
- * Returns an HTML string safe for innerHTML.
+ * Uses a single-pass tokenizing regex to prevent nested HTML attribute replacement bugs.
  */
 function highlightPython(code) {
-  const keywords = ['def', 'if', 'elif', 'else', 'for', 'while', 'return',
-                    'import', 'from', 'in', 'not', 'and', 'or', 'True', 'False',
-                    'None', 'break', 'continue', 'pass', 'class', 'lambda',
-                    'try', 'except', 'finally', 'with', 'as', 'yield', 'raise',
-                    'global', 'nonlocal', 'del', 'assert', 'is'];
+  if (!code) return '';
 
-  let escaped = escapeHtml(code);
+  const keywords = new Set([
+    'def', 'if', 'elif', 'else', 'for', 'while', 'return', 'import', 'from',
+    'in', 'not', 'and', 'or', 'True', 'False', 'None', 'break', 'continue',
+    'pass', 'class', 'lambda', 'try', 'except', 'finally', 'with', 'as', 'yield',
+    'raise', 'global', 'nonlocal', 'del', 'assert', 'is'
+  ]);
 
-  // Comments (must come before strings to avoid overlap)
-  escaped = escaped.replace(/(#[^\n]*)/g, '<span class="cmt">$1</span>');
+  const builtins = new Set([
+    'print', 'input', 'range', 'len', 'int', 'float', 'str', 'list', 'dict',
+    'set', 'tuple', 'type', 'isinstance', 'enumerate', 'zip', 'map', 'filter',
+    'sorted', 'reversed', 'max', 'min', 'sum', 'abs', 'open', 'main'
+  ]);
 
-  // Strings (triple and single quoted)
-  escaped = escaped.replace(/("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g,
-    '<span class="str">$1</span>');
+  const tokenRegex = /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b([a-zA-Z_][a-zA-Z0-9_]*)\b|\b(\d+\.?\d*)\b|([^\s\w'"]+|\s+)/g;
 
-  // Numbers
-  escaped = escaped.replace(/\b(\d+\.?\d*)\b/g, '<span class="num">$1</span>');
+  let result = '';
+  let match;
 
-  // Keywords (word boundary match)
-  keywords.forEach(kw => {
-    const re = new RegExp(`\\b(${kw})\\b`, 'g');
-    escaped = escaped.replace(re, '<span class="kw">$1</span>');
-  });
+  while ((match = tokenRegex.exec(code)) !== null) {
+    const [full, comment, str, word, num] = match;
+    if (comment !== undefined) {
+      result += `<span class="cmt">${escapeHtml(comment)}</span>`;
+    } else if (str !== undefined) {
+      result += `<span class="str">${escapeHtml(str)}</span>`;
+    } else if (word !== undefined) {
+      if (keywords.has(word)) {
+        result += `<span class="kw">${word}</span>`;
+      } else if (builtins.has(word)) {
+        result += `<span class="fn">${word}</span>`;
+      } else {
+        result += escapeHtml(word);
+      }
+    } else if (num !== undefined) {
+      result += `<span class="num">${num}</span>`;
+    } else {
+      result += escapeHtml(full);
+    }
+  }
 
-  // Built-in functions
-  ['print', 'input', 'range', 'len', 'int', 'float', 'str', 'list', 'dict',
-   'set', 'tuple', 'type', 'isinstance', 'enumerate', 'zip', 'map', 'filter',
-   'sorted', 'reversed', 'max', 'min', 'sum', 'abs', 'open', 'main'].forEach(fn => {
-    const re = new RegExp(`\\b(${fn})\\b(?=\\()`, 'g');
-    escaped = escaped.replace(re, '<span class="fn">$1</span>');
-  });
-
-  return escaped;
+  return result;
 }
 
 // Expose globally
