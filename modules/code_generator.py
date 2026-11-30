@@ -72,10 +72,16 @@ def generate_python_code(graph: Dict[str, Any]) -> Dict[str, Any]:
     code_lines.append('def main():')
 
     visited: Set[str] = set()
+    before_count = len(code_lines)
     _generate_block(
         start, nodes, out_edges, in_edges, back_edges,
         code_lines, visited, indent_level=1, warnings=warnings
     )
+
+    # Ensure def main() contains at least one executable statement (not just comments)
+    has_exec = any(l.strip() and not l.strip().startswith('#') for l in code_lines[before_count:])
+    if not has_exec:
+        code_lines.append('    pass')
 
     code_lines.append('')
     code_lines.append('')
@@ -266,7 +272,6 @@ def _generate_decision(
 def _generate_io(text: str, indent: str) -> str:
     text_lower = text.lower()
     if any(w in text_lower for w in ('input', 'read', 'enter', 'get')):
-        # Try to extract variable name: "Input x" / "Read num"
         var_match = re.search(r'(?:input|read|enter|get)\s+([a-z_][a-z0-9_]*)', text_lower)
         var = var_match.group(1) if var_match else 'value'
         prompt = text if text else f'Enter {var}'
@@ -274,9 +279,8 @@ def _generate_io(text: str, indent: str) -> str:
     else:
         # Output
         value_match = re.search(r'(?:output|print|display|show)\s+(.*)', text, re.IGNORECASE)
-        value = value_match.group(1).strip() if value_match else (text or '"Output"')
-        # Try to determine if the value looks like a variable or a string
-        if re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', value):
+        value = value_match.group(1).strip() if value_match else (text or "Output")
+        if value.startswith(('"', "'")) and value.endswith(('"', "'")):
             return f'{indent}print({value})'
         return f'{indent}print("{value}")'
 
@@ -284,14 +288,12 @@ def _generate_io(text: str, indent: str) -> str:
 def _generate_process(text: str, indent: str) -> str:
     if not text or text.lower() in ('process', 'operation', 'compute', 'calculate'):
         return f'{indent}# Process step'
-    # If it looks like a valid Python statement, use it directly
     text_stripped = text.strip()
-    # Simple assignment patterns
-    if re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*\s*[+\-*/]?=\s*.+$', text_stripped):
+    # Simple assignment patterns including array/subscript index assignments
+    if re.match(r'^[a-zA-Z_][a-zA-Z0-9_\[\]]*\s*[+\-*/]?=\s*.+$', text_stripped):
         return f'{indent}{text_stripped}'
     if re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*\s*=\s*.+$', text_stripped):
         return f'{indent}{text_stripped}'
-    # Otherwise treat as a comment describing the process
     return f'{indent}# {text_stripped}'
 
 

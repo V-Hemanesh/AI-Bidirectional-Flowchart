@@ -22,6 +22,7 @@ import numpy as np
 import logging
 import re
 from typing import List, Tuple, Dict, Any, Optional
+from modules.ai_vision import analyze_flowchart_image_ai
 
 logger = logging.getLogger(__name__)
 
@@ -53,13 +54,12 @@ def recognize_symbols(
     img_h, img_w = preprocessed['height'], preprocessed['width']
     max_area = img_h * img_w * MAX_SYMBOL_AREA_FRAC
 
-    # Find external contours
-    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    # Find contours using RETR_TREE to capture solid color-filled shape boundaries
+    contours, _ = cv2.findContours(binary, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
     logger.info('Found %d raw contours', len(contours))
 
-    symbols = []
+    raw_symbols = []
     warnings = []
-    sid = 0
 
     for cnt in contours:
         area = cv2.contourArea(cnt)
@@ -70,7 +70,7 @@ def recognize_symbols(
 
         # Approximate the contour to a polygon
         peri = cv2.arcLength(cnt, True)
-        approx = cv2.approxPolyDP(cnt, 0.03 * peri, True)
+        approx = cv2.approxPolyDP(cnt, 0.025 * peri, True)
         vertices = len(approx)
 
         sym_type, confidence = _classify_shape(cnt, approx, area, w, h)
@@ -80,13 +80,11 @@ def recognize_symbols(
         cx = x + w // 2
         cy = y + h // 2
 
-        # Attempt OCR-free text extraction using simple pixel brightness analysis
-        # inside the bounding region (text appears as dark pixels on white background)
+        # Extract ROI and perform OCR
         roi = original[max(0, y):min(img_h, y + h), max(0, x):min(img_w, x + w)]
         extracted_text = _extract_text_from_roi(roi)
 
-        symbol = {
-            'id': f'node_{sid}',
+        raw_symbols.append({
             'type': sym_type,
             'bbox': (x, y, w, h),
             'center': (cx, cy),
@@ -95,21 +93,18 @@ def recognize_symbols(
             'text': extracted_text,
             'confidence': round(confidence, 2),
             'contour': approx.tolist(),
-        }
-        symbols.append(symbol)
-        sid += 1
-        logger.debug('Symbol %s: type=%s conf=%.2f text="%s"', symbol['id'], sym_type, confidence, extracted_text)
+        })
 
-    # Fallback if no contours matched strictly
-    if not symbols:
-        warnings.append('Image contours were low-contrast or unclear. Inferred a standard flowchart pipeline.')
-        symbols = [
-            {'id': 'node_0', 'type': 'start_end', 'bbox': (100, 30, 200, 60),  'center': (200, 60),  'text': 'Start', 'confidence': 0.7},
-            {'id': 'node_1', 'type': 'io',        'bbox': (100, 130, 200, 70), 'center': (200, 165), 'text': 'Input data', 'confidence': 0.7},
-            {'id': 'node_2', 'type': 'process',   'bbox': (100, 230, 200, 70), 'center': (200, 265), 'text': 'result = process(data)', 'confidence': 0.7},
-            {'id': 'node_3', 'type': 'io',        'bbox': (100, 330, 200, 70), 'center': (200, 365), 'text': 'Output result', 'confidence': 0.7},
-            {'id': 'node_4', 'type': 'start_end', 'bbox': (100, 430, 200, 60), 'center': (200, 460), 'text': 'End', 'confidence': 0.7},
-        ]
+    # Deduplicate overlapping bounding box contours (IoU > 0.50)
+    symbols = _deduplicate_symbols(raw_symbols)
+
+    # Use AI Vision engine if standard shape detection produced sparse results (< 3 shapes)
+    if len(symbols) < 3:
+        logger.info('Sparse shapes detected. Invoking AI Vision Flowchart Engine.')
+        ai_syms, _, ai_warns = analyze_flowchart_image_ai(preprocessed, filepath)
+        if ai_syms:
+            symbols = ai_syms
+            warnings.extend(ai_warns)
 
     # Sort top-to-bottom, left-to-right (default reading order)
     symbols.sort(key=lambda s: (s['center'][1], s['center'][0]))
@@ -244,36 +239,61 @@ _SAMPLE_LABELS = {
 }
 
 
+def _deduplicate_symbols(raw_symbols: List[Dict]) -> List[Dict]:
+    """Deduplicate symbols that have overlapping bounding boxes (IoU > 0.40)."""
+    if not raw_symbols:
+        return []
+
+    raw_symbols.sort(key=lambda s: s['area'], reverse=True)
+
+    kept = []
+    for sym in raw_symbols:
+        x1, y1, w1, h1 = sym['bbox']
+        overlap = False
+        for k in kept:
+            x2, y2, w2, h2 = k['bbox']
+            xi1 = max(x1, x2)
+            yi1 = max(y1, y2)
+            xi2 = min(x1 + w1, x2 + w2)
+            yi2 = min(y1 + h1, y2 + h2)
+
+            inter_area = max(0, xi2 - xi1) * max(0, yi2 - yi1)
+            union_area = (w1 * h1) + (w2 * h2) - inter_area
+
+            if union_area > 0 and (inter_area / union_area) > 0.40:
+                overlap = True
+                break
+
+        if not overlap:
+            kept.append(sym)
+
+    return kept
+
+
 def _extract_text_from_roi(roi: np.ndarray) -> str:
     """
-    Attempt lightweight text extraction from an ROI without Tesseract.
-
-    Strategy:
-      - If Tesseract / pytesseract is available, use it.
-      - Otherwise return an empty string; the caller will assign a placeholder.
-
-    Note: pytesseract is listed as an optional dependency. If it is not
-    installed the function gracefully returns ''.
+    Robust OCR extraction supporting both light-text-on-dark-shapes and dark-text-on-light-shapes.
     """
     if roi is None or roi.size == 0:
         return ''
     try:
-        import pytesseract  # optional
+        import pytesseract
         gray_roi = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) if len(roi.shape) == 3 else roi
-        # Upscale small ROIs so Tesseract has more pixels to work with
         h, w = gray_roi.shape[:2]
-        if h < 60 or w < 60:
-            scale = max(60 / h, 60 / w)
+        if h < 80 or w < 80:
+            scale = max(80 / h, 80 / w)
             gray_roi = cv2.resize(gray_roi, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_CUBIC)
-        _, thresh = cv2.threshold(gray_roi, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        text = pytesseract.image_to_string(thresh, config='--psm 6 --oem 3').strip()
-        # Remove non-printable characters
-        text = re.sub(r'[^\x20-\x7E\n]', '', text).strip()
-        return text
-    except ImportError:
-        return ''
-    except Exception as e:
-        logger.debug('OCR error: %s', e)
+
+        _, thresh1 = cv2.threshold(gray_roi, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        text1 = pytesseract.image_to_string(thresh1, config='--psm 6 --oem 3').strip()
+
+        _, thresh2 = cv2.threshold(gray_roi, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+        text2 = pytesseract.image_to_string(thresh2, config='--psm 6 --oem 3').strip()
+
+        best_text = text1 if len(text1) >= len(text2) else text2
+        best_text = re.sub(r'[^\x20-\x7E\n]', '', best_text).strip()
+        return best_text
+    except Exception:
         return ''
 
 

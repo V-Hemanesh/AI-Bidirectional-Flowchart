@@ -181,9 +181,18 @@ def _process_stmt(
 
     # ---- Assignment ----
     if isinstance(stmt, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
-        text = _unparse(stmt)
+        full_text = _unparse(stmt)
+        # Check if assignment involves input()
+        if 'input(' in full_text:
+            target_text = _unparse(stmt.targets[0]) if hasattr(stmt, 'targets') and stmt.targets else 'x'
+            text = f'Input {target_text}'
+            ntype = 'io'
+        else:
+            text = full_text
+            ntype = 'process'
+
         nid = _new_id()
-        nodes.append({'id': nid, 'type': 'process', 'text': text, 'source': text})
+        nodes.append({'id': nid, 'type': ntype, 'text': text, 'source': full_text})
         _connect_tails(tail, nid, edges)
         tail[:] = [nid]
         return
@@ -193,26 +202,34 @@ def _process_stmt(
         if isinstance(stmt.value, ast.Call):
             call = stmt.value
             func_name = _get_func_name(call)
-            text = _unparse(stmt)
+            full_text = _unparse(stmt)
+
             if func_name == 'print':
+                args_text = ", ".join(_unparse(a) for a in call.args) if call.args else 'Output'
+                text = f'Print {args_text}'
                 nid = _new_id()
-                nodes.append({'id': nid, 'type': 'io', 'text': f'Output: {text}', 'source': text})
+                nodes.append({'id': nid, 'type': 'io', 'text': text, 'source': full_text})
                 _connect_tails(tail, nid, edges)
                 tail[:] = [nid]
             elif func_name == 'input':
+                args_text = ", ".join(_unparse(a) for a in call.args) if call.args else ''
+                text = f'Input {args_text}' if args_text else 'Input x'
                 nid = _new_id()
-                nodes.append({'id': nid, 'type': 'io', 'text': f'Input: {text}', 'source': text})
+                nodes.append({'id': nid, 'type': 'io', 'text': text, 'source': full_text})
                 _connect_tails(tail, nid, edges)
                 tail[:] = [nid]
             else:
                 nid = _new_id()
-                nodes.append({'id': nid, 'type': 'process', 'text': text, 'source': text})
+                nodes.append({'id': nid, 'type': 'process', 'text': full_text, 'source': full_text})
                 _connect_tails(tail, nid, edges)
                 tail[:] = [nid]
         return
 
     # ---- If statement ----
     if isinstance(stmt, ast.If):
+        # Skip if __name__ == '__main__': boilerplate wrapper
+        if '__name__' in _unparse(stmt.test):
+            return
         _process_if(stmt, nodes, edges, tail, warnings)
         return
 
@@ -226,17 +243,21 @@ def _process_stmt(
         _process_while(stmt, nodes, edges, tail, warnings)
         return
 
-    # ---- Function definition ----
+    # ---- Function definition (unwrap main / entrypoint functions) ----
     if isinstance(stmt, ast.FunctionDef):
-        func_text = f'def {stmt.name}(...)'
-        nid = _new_id()
-        nodes.append({'id': nid, 'type': 'process', 'text': func_text, 'source': func_text})
-        _connect_tails(tail, nid, edges)
-        # Process function body inline
-        func_tail = [nid]
-        _process_stmts(stmt.body, nodes, edges, func_tail, warnings)
-        tail[:] = func_tail
-        return
+        if stmt.name in ('main', 'run', 'app', 'execute'):
+            # Directly process inner function statements without creating wrapper node
+            _process_stmts(stmt.body, nodes, edges, tail, warnings)
+            return
+        else:
+            func_text = f'def {stmt.name}(...)'
+            nid = _new_id()
+            nodes.append({'id': nid, 'type': 'process', 'text': func_text, 'source': func_text})
+            _connect_tails(tail, nid, edges)
+            func_tail = [nid]
+            _process_stmts(stmt.body, nodes, edges, func_tail, warnings)
+            tail[:] = func_tail
+            return
 
     # ---- Return ----
     if isinstance(stmt, ast.Return):
@@ -291,7 +312,7 @@ def _process_if(stmt: ast.If, nodes: List[Dict], edges: List[Dict],
     merge tail so its implicit NO exit connects to the next statement
     (and _post_label_no_edges will label it 'NO').
     """
-    cond = _unparse(stmt.test)
+    cond = _format_cond(_unparse(stmt.test))
     dec_id = _new_id()
     nodes.append({'id': dec_id, 'type': 'decision', 'text': cond, 'source': cond})
     _connect_tails(tail, dec_id, edges)
@@ -389,13 +410,8 @@ def _process_while(stmt: ast.While, nodes: List[Dict], edges: List[Dict],
                    tail: List[str], warnings: List[str]) -> None:
     """
     Build the sub-graph for a while loop.
-
-    Graph structure:
-      [previous] → [decision: condition?]
-                       YES → [loop body] ──→ (back to decision)
-                       NO  → [next stmt]
     """
-    cond = _unparse(stmt.test)
+    cond = _format_cond(_unparse(stmt.test))
     dec_id = _new_id()
     nodes.append({'id': dec_id, 'type': 'decision', 'text': cond, 'source': cond})
     _connect_tails(tail, dec_id, edges)
@@ -462,3 +478,10 @@ def _get_func_name(call: ast.Call) -> str:
     if isinstance(call.func, ast.Attribute):
         return call.func.attr
     return ''
+
+
+def _format_cond(cond: str) -> str:
+    c = cond.strip().rstrip('?')
+    if not c.lower().startswith(('is ', 'if ', 'check ')):
+        return f'is {c}?'
+    return f'{c}?' if not c.endswith('?') else c

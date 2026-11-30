@@ -399,6 +399,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const clearEditorBtn = getEl('clear-editor-btn');
   const sampleBtn = getEl('sample-btn');
   const sampleDropdown = getEl('sample-dropdown');
+  const themeToggleBtn = getEl('theme-toggle-btn');
+  const fullscreenBtn = getEl('fullscreen-btn');
   const zoomInBtn = getEl('zoom-in-btn');
   const zoomOutBtn = getEl('zoom-out-btn');
   const fitBtn = getEl('fit-btn');
@@ -407,6 +409,26 @@ document.addEventListener('DOMContentLoaded', () => {
   const dlSvgBtn = getEl('dl-svg-btn');
   const dlPngBtn = getEl('dl-png-btn');
   const flowchartViewport = getEl('flowchart-viewport');
+
+  if (themeToggleBtn && flowchartViewport) {
+    let isDarkTheme = false;
+    themeToggleBtn.addEventListener('click', () => {
+      isDarkTheme = !isDarkTheme;
+      flowchartViewport.style.backgroundColor = isDarkTheme ? '#0F172A' : '#FFFFFF';
+      const svg = flowchartViewport.querySelector('svg');
+      if (svg) svg.style.backgroundColor = isDarkTheme ? '#0F172A' : '#FFFFFF';
+      themeToggleBtn.textContent = isDarkTheme ? '🌙 Theme' : '☀️ Theme';
+    });
+  }
+
+  if (fullscreenBtn && flowchartViewport) {
+    fullscreenBtn.addEventListener('click', () => {
+      flowchartViewport.classList.toggle('viewport--fullscreen');
+      const isFull = flowchartViewport.classList.contains('viewport--fullscreen');
+      fullscreenBtn.textContent = isFull ? '✕ Exit Fullscreen' : '⛶ Expand';
+      setTimeout(fitToScreen, 100);
+    });
+  }
 
   if (codeEditor) {
     codeEditor.addEventListener('input', updateGutter);

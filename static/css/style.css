@@ -936,12 +936,25 @@ img { max-width: 100%; display: block; }
   position: relative;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: #040810;
+  background: #FFFFFF;
   overflow: hidden;
-  min-height: 420px;
+  min-height: 450px;
   cursor: grab;
+  transition: all 0.2s ease;
 }
 .flowchart-viewport:active { cursor: grabbing; }
+
+.flowchart-viewport.viewport--fullscreen {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  z-index: 99999 !important;
+  border-radius: 0 !important;
+  border: none !important;
+}
 
 .flowchart-inner {
   position: absolute;

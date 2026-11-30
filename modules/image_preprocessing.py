@@ -38,7 +38,15 @@ def preprocess_image(filepath: str) -> dict:
         dilated         – dilated binary for contour finding
         height, width   – dimensions
     """
-    img = cv2.imread(filepath)
+    # Robust image reading (handles Windows Unicode & special path characters)
+    img = None
+    try:
+        with open(filepath, 'rb') as f:
+            chunk = np.frombuffer(f.read(), dtype=np.uint8)
+            img = cv2.imdecode(chunk, cv2.IMREAD_COLOR)
+    except Exception:
+        img = cv2.imread(filepath)
+
     if img is None:
         raise ValueError(
             f'Could not read image at "{filepath}". '
