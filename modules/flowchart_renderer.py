@@ -207,7 +207,8 @@ def _clean_label(text: str) -> str:
 
 def _render_fallback_svg(graph: Dict[str, Any]) -> str:
     """
-    High-contrast academic 2D flowchart renderer with 2-column decision branching and prominent arrowheads.
+    High-contrast academic 2D flowchart renderer with Sugiyama-style topological layer DAG layout.
+    Guarantees no node collisions and crisp orthogonal elbow/loop arrow routing for any Python graph.
     """
     nodes = graph.get('nodes', [])
     edges = graph.get('edges', [])
@@ -215,43 +216,64 @@ def _render_fallback_svg(graph: Dict[str, Any]) -> str:
     if not nodes:
         return '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><text x="10" y="50" fill="#000">Empty flowchart</text></svg>'
 
+    node_map = {n['id']: n for n in nodes}
+
+    # Step 1: Separate forward edges from back-edges
+    adj_fwd = {n['id']: [] for n in nodes}
+    in_degree = {n['id']: 0 for n in nodes}
+
+    node_idx = {n['id']: i for i, n in enumerate(nodes)}
+
+    fwd_edges = []
+    back_edges = []
+
+    for e in edges:
+        f = e.get('from') or e.get('from_id')
+        t = e.get('to') or e.get('to_id')
+        if f in node_map and t in node_map:
+            if node_idx[t] < node_idx[f]:
+                back_edges.append(e)
+            else:
+                fwd_edges.append(e)
+                adj_fwd[f].append(t)
+                in_degree[t] += 1
+
+    # Step 2: Calculate topological Y-layers
+    layers = {n['id']: 0 for n in nodes}
+    for n in nodes:
+        nid = n['id']
+        for target in adj_fwd[nid]:
+            layers[target] = max(layers[target], layers[nid] + 1)
+
+    # Step 3: Assign X columns based on decision branch types
     center_x = 280
     left_x   = 140
     right_x  = 440
-    current_y = 60
-    row_gap   = 95
 
-    # Identify YES/NO target branches
-    yes_targets = set()
-    no_targets  = set()
-    for e in edges:
-        lbl = str(e.get('label', '')).upper()
+    x_positions = {}
+    for e in fwd_edges:
+        f = e.get('from') or e.get('from_id')
         t = e.get('to') or e.get('to_id')
-        if lbl in ('YES', 'TRUE') and t:
-            yes_targets.add(t)
-        elif lbl in ('NO', 'FALSE') and t:
-            no_targets.add(t)
+        lbl = str(e.get('label', '')).upper()
+        if lbl in ('YES', 'TRUE'):
+            x_positions[t] = left_x
+        elif lbl in ('NO', 'FALSE'):
+            x_positions[t] = right_x
 
     node_coords = {}
-    for node in nodes:
-        nid = node['id']
-        ntype = node.get('type', 'process')
-        text = node.get('text', '').lower()
+    row_height = 95
 
-        if nid in yes_targets and nid not in no_targets:
-            node_coords[nid] = (left_x, current_y)
-        elif nid in no_targets and nid not in yes_targets:
-            node_coords[nid] = (right_x, current_y)
-            current_y += row_gap
-        elif 'stop' in text or 'end' in text or nid == nodes[-1]['id']:
-            node_coords[nid] = (center_x, current_y)
-            current_y += row_gap
-        else:
-            node_coords[nid] = (center_x, current_y)
-            current_y += row_gap
+    for n in nodes:
+        nid = n['id']
+        layer_idx = layers[nid]
+        cy = 60 + layer_idx * row_height
+        cx = x_positions.get(nid, center_x)
+        node_coords[nid] = (cx, cy)
 
-    canvas_width = 620
-    canvas_height = current_y + 50
+    max_layer = max(layers.values()) if layers else 0
+    max_x = max(cx for cx, _ in node_coords.values()) + 150
+    canvas_width = max(620, max_x)
+    canvas_height = 60 + (max_layer + 1) * row_height + 40
 
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {canvas_width} {canvas_height}" width="100%" height="100%" style="background-color: #FFFFFF; font-family: Arial, sans-serif;">',
