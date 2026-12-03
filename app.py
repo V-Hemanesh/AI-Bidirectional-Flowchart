@@ -362,10 +362,12 @@ def server_error(e):
 # Entry point
 # ---------------------------------------------------------------------------
 if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
     logger.info('=' * 60)
     logger.info('AI Bidirectional Flowchart — NHCE CSE')
-    logger.info('Visit http://127.0.0.1:5000')
-    logger.info('Module A (Image→Code): %s', 'ENABLED' if CV2_AVAILABLE else 'DISABLED (install opencv-python)')
+    logger.info('Starting server on host 0.0.0.0, port %d', port)
+    logger.info('Module A (Image→Code): %s', 'ENABLED' if CV2_AVAILABLE else 'DISABLED')
     logger.info('Module B (Code→Flowchart): ENABLED')
     logger.info('=' * 60)
+    app.run(host='0.0.0.0', port=port)
     app.run(debug=True, host='127.0.0.1', port=5000)
