@@ -272,12 +272,20 @@ def _generate_decision(
 def _generate_io(text: str, indent: str) -> str:
     text_lower = text.lower()
     if any(w in text_lower for w in ('input', 'read', 'enter', 'get')):
-        var_match = re.search(r'(?:input|read|enter|get)\s+([a-z_][a-z0-9_]*)', text_lower)
-        var = var_match.group(1) if var_match else 'value'
-        prompt = text if text else f'Enter {var}'
-        return f'{indent}{var} = input("{prompt}: ")'
+        vars_match = re.search(r'(?:input|read|enter|get)\s+([a-zA-Z0-9_,\s]+)', text, re.IGNORECASE)
+        if vars_match:
+            raw_vars = vars_match.group(1).strip()
+            vars_list = [v.strip().lower() for v in raw_vars.split(',') if v.strip()]
+            if len(vars_list) > 1:
+                lhs = ", ".join(vars_list)
+                return f'{indent}{lhs} = map(float, input("Enter {", ".join(vars_list)}: ").split())'
+            elif len(vars_list) == 1:
+                v = vars_list[0]
+                return f'{indent}{v} = input("Enter {v}: ")'
+
+        return f'{indent}value = input("{text}: ")'
     else:
-        # Output
+        # Output / Print
         value_match = re.search(r'(?:output|print|display|show)\s+(.*)', text, re.IGNORECASE)
         value = value_match.group(1).strip() if value_match else (text or "Output")
         if value.startswith(('"', "'")) and value.endswith(('"', "'")):
@@ -309,6 +317,8 @@ def _clean_condition(text: str) -> str:
     if not text or text.lower() in ('condition?', 'condition', 'check', 'decision'):
         return 'condition'
     text = text.rstrip('?').strip()
+    # Strip leading 'Is ', 'if ', 'check ' prefixes
+    text = re.sub(r'^(?:is|check|if)\s+', '', text, flags=re.IGNORECASE).strip()
     # Remove trailing YES/NO labels if accidentally captured
     text = re.sub(r'\b(yes|no|true|false)\b', '', text, flags=re.IGNORECASE).strip()
     if not text:

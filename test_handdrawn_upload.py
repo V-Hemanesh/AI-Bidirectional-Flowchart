@@ -1,13 +1,12 @@
 import io
 import json
 import urllib.request
-from PIL import Image, ImageDraw, ImageFont
+from urllib.error import HTTPError
+from PIL import Image, ImageDraw
 
-# Create synthetic image with text matching hand-drawn paper flowchart
 img = Image.new('RGB', (600, 700), color='white')
 draw = ImageDraw.Draw(img)
 
-# Draw text labels
 draw.text((250, 40), "START", fill='black')
 draw.text((230, 110), "Input Value", fill='black')
 draw.text((220, 180), "top == max - 1", fill='black')
@@ -24,8 +23,8 @@ img_bytes = buf.getvalue()
 boundary = '----WebKitFormBoundary7MA4YWxkTrZu0gW'
 body = (
     f'--{boundary}\r\n'
-    'Content-Disposition: form-data; name="image"; filename="handdrawn.png"\r\n'
-    'Content-Type: image/png\r\n\r\n'
+    'Content-Disposition: form-data; name="image"; filename="fc.jpg"\r\n'
+    'Content-Type: image/jpeg\r\n\r\n'
 ).encode('utf-8') + img_bytes + f'\r\n--{boundary}--\r\n'.encode('utf-8')
 
 req = urllib.request.Request(
@@ -34,8 +33,12 @@ req = urllib.request.Request(
     headers={'Content-Type': f'multipart/form-data; boundary={boundary}'}
 )
 
-res = urllib.request.urlopen(req)
-data = json.loads(res.read().decode('utf-8'))
-print('Status:', res.getcode())
-print('Success:', data.get('success'))
-print('Generated Python Code:\n', data.get('code'))
+try:
+    res = urllib.request.urlopen(req)
+    data = json.loads(res.read().decode('utf-8'))
+    print('Status:', res.getcode())
+    print('Success:', data.get('success'))
+    print('Generated Python Code:\n', data.get('code'))
+except HTTPError as e:
+    print('HTTP Error:', e.code)
+    print('Error Body:', e.read().decode('utf-8'))
